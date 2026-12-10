@@ -1,0 +1,19 @@
+# 플러그인에 필요한 것만 올린다: .claude-plugin, hr-risk, make_dashboard, README.md
+/*
+!/.gitignore
+!/.claude-plugin/
+!/hr-risk/
+!/make_dashboard/
+!/README.md
+
+# 데이터 파일(결과 엑셀, 인사데이터 등)은 올리지 않는다
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+
+# 시험 산출물·압축 파일
+make_dashboard/output/
+make_dashboard/_workspace/
+*.zip
+__pycache__/

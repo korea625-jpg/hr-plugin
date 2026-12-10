@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: labeled-practice-check
+expected_outcome: |
+  퇴사라벨이 있는 실습 파일로 분석한다. 기준일(2026-04-30) 이후 근태·평가 자료를 빼고,
+  H1~H4로 개인과 팀을 상/중/하로 나눈 결과 엑셀 퇴직위험_결과_202604.xlsx(개인·팀·기준 시트)를 만든다.
+  퇴사라벨로 상/중/하별 실제 퇴사 비율을 채점하고 반례와 한계를 적는다.
+  대화창에는 요약 3줄을 쓴다. 결과에 이름·사번이 없다.
+context:
+  scaffold_script: place-files.sh

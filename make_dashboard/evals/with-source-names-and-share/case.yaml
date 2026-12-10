@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: with-source-names-and-share
+expected_outcome: |
+  결과 엑셀과 원본으로 만들어, 186명 대조 결과를 알리고, 내부용에는 이름·사번이 있으니 공유에는 dashboard_share.html을 쓰라고 주의를 준다. 공유본에는 사번·이름이 없다.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: monthly-no-label
+expected_outcome: |
+  퇴사라벨이 없는 매월 파일이다. 라벨이 없으니 채점할 수 없다고 알리고,
+  기준값이 정해지지 않았으므로 임시 기준을 썼다고 결과와 요약에 밝힌다.
+  팀별 '상' 비율이 높은 팀을 먼저 챙길 곳으로 제시하는 퇴직위험_결과_202604.xlsx와 요약 3줄을 준다.
+context:
+  scaffold_script: place-files.sh

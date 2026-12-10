@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>퇴직 위험 대시보드</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --page: #121315; --surface: #1c1d20; --surface-2: #26272b; --line: #34363b; --grid: #303030; --axis: #474747;
+    --ink: #efefef; --ink-2: #a8abb2; --focus: #f5b942;
+    --g-high: #f07a6e; --g-mid: #c2524c; --g-low: #8e3b39;
+    --series-1: #338ced; --ref: #9c9c9c;
+    --div-hot: #b23a36; --div-cold: #1b64be; --div-mid: #383838;
+    --warn-bg: #3a2f17; --warn-line: #7a5d1d;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; }
+  a { color: var(--series-1); }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 16px; }
+  header h1 { font-size: 1.45rem; margin: 4px 0; }
+  .meta { color: var(--ink-2); margin: 0; font-size: .9rem; }
+  .badge-mode { display: inline-block; font-size: .78rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); margin-left: 6px; vertical-align: 3px; }
+  .badge-mode.internal { background: #3b1d1b; border-color: #7a3a36; color: #ffd1cc; }
+  .badge-mode.share { background: #17293f; border-color: #2c5687; color: #cfe2ff; }
+  .notice { margin: 10px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--series-1); font-size: .92rem; }
+  .notice.danger { border-left-color: var(--g-high); }
+  .filters { position: sticky; top: 0; z-index: 5; background: rgba(18,19,21,.96); backdrop-filter: blur(4px); padding: 10px 0; margin: 12px 0 4px; border-bottom: 1px solid var(--line); }
+  .filters .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  .filters label, .fgroup > span { display: flex; flex-direction: column; gap: 3px; font-size: .8rem; color: var(--ink-2); }
+  select, input[type="search"], input[type="text"], input[type="date"] {
+    min-height: 40px; padding: 6px 9px; border-radius: 6px; border: 1px solid #5a5d64; background: var(--surface-2); color: var(--ink); font: inherit; }
+  button, .btn { min-height: 40px; padding: 7px 12px; border-radius: 6px; border: 1px solid #5a5d64; background: var(--surface-2); color: var(--ink); font: inherit; cursor: pointer; }
+  button.primary { background: #1f4f8a; border-color: #2f6bb3; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  details.dd { position: relative; }
+  details.dd > summary { list-style: none; min-height: 40px; padding: 8px 10px; border-radius: 6px; border: 1px solid #5a5d64; background: var(--surface-2); cursor: pointer; min-width: 150px; }
+  details.dd > summary::-webkit-details-marker { display: none; }
+  details.dd[open] .dd-panel { display: block; }
+  .dd-panel { display: none; position: absolute; z-index: 10; top: calc(100% + 4px); left: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px; max-height: 320px; overflow: auto; min-width: 220px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+  .dd-panel label { flex-direction: row; align-items: center; gap: 8px; color: var(--ink); font-size: .9rem; padding: 4px 2px; min-height: 30px; }
+  .fsum { color: var(--ink-2); font-size: .85rem; margin: 8px 0 0; }
+  section.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin: 16px 0; }
+  section.card > h2 { font-size: 1.1rem; margin: 0 0 4px; }
+  .sub { color: var(--ink-2); font-size: .86rem; margin: 0 0 12px; }
+  .reason { padding: 14px; border: 1px dashed #5a5d64; border-radius: 8px; color: var(--ink-2); background: var(--surface-2); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+  .tile { background: var(--surface-2); border-radius: 8px; padding: 12px; border-top: 3px solid var(--line); }
+  .tile .lab { color: var(--ink-2); font-size: .82rem; }
+  .tile .val { font-size: 1.7rem; font-weight: 700; line-height: 1.2; }
+  .tile .val.small { font-size: 1.15rem; }
+  .tile .cap { color: var(--ink-2); font-size: .82rem; }
+  .tile.high { border-top-color: var(--g-high); } .tile.mid { border-top-color: var(--g-mid); } .tile.low { border-top-color: var(--g-low); }
+  .gb { display: inline-block; min-width: 28px; text-align: center; padding: 1px 8px; border-radius: 999px; font-weight: 700; font-size: .82rem; }
+  .gb.상 { background: var(--g-high); color: #0b0b0b; } .gb.중 { background: var(--g-mid); color: #fff; } .gb.하 { background: var(--g-low); color: #fff; }
+  .twrap { overflow: auto; max-height: 640px; border: 1px solid var(--line); border-radius: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: .88rem; }
+  th, td { padding: 7px 9px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  thead th { position: sticky; top: 0; background: #2a2b30; z-index: 2; white-space: nowrap; }
+  th button.sort { background: none; border: none; padding: 0; min-height: 24px; color: var(--ink); font-weight: 700; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .nw { white-space: nowrap; }
+  .cmp { display: block; color: var(--ink-2); font-size: .78rem; }
+  .over { color: #ffb4a8; font-weight: 700; }
+  .muted { color: var(--ink-2); }
+  .need { color: #f3cf86; font-size: .82rem; }
+  .overdue { display: inline-block; margin-top: 3px; font-size: .75rem; font-weight: 700; color: #0b0b0b; background: #fbb315; border-radius: 4px; padding: 0 5px; }
+  td input[type="text"] { width: 120px; min-height: 34px; } td input[type="date"] { min-height: 34px; } td select { min-height: 34px; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+  .grid2 > * { min-width: 0; }
+  @media (max-width: 520px) {
+    .grid2 { grid-template-columns: 1fr; }
+    .drow { grid-template-columns: 84px 1fr; }
+    .drow > span:last-child { grid-column: 1 / -1; font-size: .8rem; margin-top: -4px; }
+    .wrap { padding: 10px; }
+  }
+  .heat td.cell { text-align: center; font-variant-numeric: tabular-nums; color: #fff; font-weight: 600; border: 2px solid var(--surface); }
+  .heat td.cell small { display: block; font-weight: 400; font-size: .72rem; opacity: .9; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; color: var(--ink-2); font-size: .8rem; margin-top: 8px; }
+  .legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; }
+  .lg-line { display: inline-block; width: 22px; height: 0; border-top: 2px solid var(--series-1); vertical-align: 3px; margin-right: 4px; }
+  .lg-line.ref { border-top: 2px dashed var(--ref); }
+  .dist { display: grid; gap: 8px; }
+  .drow { display: grid; grid-template-columns: 96px 1fr 190px; gap: 8px; align-items: center; font-size: .86rem; }
+  .dbar { display: flex; gap: 2px; height: 18px; }
+  .dbar span { height: 100%; } .dbar span:first-child { border-radius: 4px 0 0 4px; } .dbar span:last-child { border-radius: 0 4px 4px 0; } .dbar span:only-child { border-radius: 4px; }
+  .multiples { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+  .mini { background: var(--surface-2); border-radius: 8px; padding: 8px 10px; }
+  .mini h3 { font-size: .88rem; margin: 0 0 2px; display: flex; justify-content: space-between; gap: 6px; }
+  .mini h3 span { color: var(--ink-2); font-weight: 400; font-size: .78rem; }
+  .mini svg { width: 100%; height: auto; display: block; }
+  .mini.dim { opacity: .45; }
+  details.more > summary { cursor: pointer; font-weight: 700; padding: 6px 0; min-height: 32px; }
+  .kv th { width: 230px; color: var(--ink-2); font-weight: 600; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  #tip { position: fixed; pointer-events: none; z-index: 50; background: #0b0b0b; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: .8rem; display: none; max-width: 260px; }
+  footer { color: var(--ink-2); font-size: .8rem; margin: 24px 0; }
+  @media print { .filters, .actions { display: none; } body { background: #fff; color: #000; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>퇴직 위험 대시보드 <span id="modeBadge" class="badge-mode"></span></h1>
+    <p class="meta" id="meta"></p>
+    <div class="notice" role="note"><strong>점수는 퇴사 확률(%)이 아니라 HR이 우선적으로 확인해야 할 순서입니다.</strong> 참고 자료이며 해고·평가·보상 결정에 쓰지 않습니다. 필터를 바꿔도 점수와 등급은 다시 계산되지 않습니다.</div>
+    <div class="notice danger" id="modeNotice" role="note"></div>
+  </header>
+
+  <div class="filters" role="search" aria-label="공통 필터">
+    <div class="row">
+      <div class="fgroup"><span id="ddLabel">부서</span>
+        <details class="dd" id="deptDD"><summary id="deptSummary" aria-labelledby="ddLabel deptSummary">전체</summary><div class="dd-panel" id="deptPanel"></div></details>
+      </div>
+      <label for="fq"><span id="fqLabel">검색</span><input id="fq" type="search" autocomplete="off"></label>
+      <label for="fg">위험 등급<select id="fg"><option value="">전체</option><option>상</option><option>중</option><option>하</option></select></label>
+      <label for="fs">확인 상태<select id="fs"><option value="">전체</option></select></label>
+      <button type="button" id="freset">필터 지우기</button>
+    </div>
+    <p class="fsum" id="fsum" aria-live="polite"></p>
+  </div>
+
+  <main>
+    <section class="card" aria-labelledby="h1t"><h2 id="h1t">① 핵심 요약 지표</h2><p class="sub" id="kpiSub"></p><div class="tiles" id="kpis"></div></section>
+
+    <section class="card" aria-labelledby="h2t">
+      <h2 id="h2t">② 직원별 현황</h2>
+      <p class="sub" id="listSub"></p>
+      <div id="listReason"></div>
+      <div class="actions" id="memoActions"></div>
+      <div class="twrap"><table id="list"><caption class="sr">직원별 위험 등급, 판단 근거 지표와 회사 전체 평균, 확인 기록</caption><thead id="listHead"></thead><tbody id="listBody"></tbody></table></div>
+    </section>
+
+    <section class="card" aria-labelledby="h3t">
+      <h2 id="h3t">③ 조직 단위 분석</h2>
+      <div class="grid2">
+        <div><h3 style="font-size:1rem;margin:0 0 4px">부서별 HR 지표 히트맵</h3><p class="sub" id="heatSub"></p><div id="heat"></div></div>
+        <div><h3 style="font-size:1rem;margin:0 0 4px">부서별 위험 등급 분포</h3><p class="sub">선택된 직원 기준 · '상' 비율 높은 순</p><div class="dist" id="dist"></div>
+          <div class="legend" aria-hidden="true"><span><i style="background:var(--g-high)"></i>상</span><span><i style="background:var(--g-mid)"></i>중</span><span><i style="background:var(--g-low)"></i>하</span></div></div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="h4t">
+      <h2 id="h4t">④ 월간 변화 추이 — 부서별 1인당 월평균 연장근로</h2>
+      <p class="sub" id="trendSub"></p>
+      <div id="trend"></div>
+    </section>
+
+    <section class="card" aria-labelledby="h5t">
+      <h2 id="h5t">⑤ 상세 분석 정보</h2>
+      <details class="more" id="detailBox"><summary>적용 가설·검증 결과·분석의 한계 펼치기</summary><div id="detail"></div></details>
+    </section>
+  </main>
+  <footer id="foot"></footer>
+</div>
+<div id="tip" role="tooltip"></div>
+<input type="file" id="importFile" accept="application/json,.json" class="sr" tabindex="-1" aria-hidden="true">
+
+<script id="dash-data" type="application/json">{}</script>
+<script>
+(function () {
+  'use strict';
+  var D = JSON.parse(document.getElementById('dash-data').textContent || '{}');
+  var $ = function (id) { return document.getElementById(id); };
+  var STATUSES = ['미확인', '확인 중', '면담 완료', '지원 조치 완료'];
+  var GRADES = ['상', '중', '하'];
+  var INTERNAL = D.mode === 'internal';
+  var people = D.people || [];
+  var hasSrc = !!D.hasSource;
+  var ym = (D.asOf || '').slice(0, 7).replace('-', '');
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function f1(x) { return x == null ? null : (Math.round(x * 10) / 10).toFixed(1); }
+  function avg(a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : null; }
+  function todayIso() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+
+  // ---------- 확인 기록(내부용: 브라우저 로컬) ----------
+  var STORE_KEY = 'make-dashboard:v1:' + D.asOf;
+  var memo = {};
+  var storageOk = true;
+  if (INTERNAL) { try { memo = JSON.parse(localStorage.getItem(STORE_KEY) || '{}'); } catch (e) { storageOk = false; memo = {}; } }
+  function saveMemo() { if (!INTERNAL) return; try { localStorage.setItem(STORE_KEY, JSON.stringify(memo)); } catch (e) { storageOk = false; } }
+  function statusOf(p) { return INTERNAL ? ((memo[p.key] && memo[p.key].status) || '미확인') : (p.status || '미확인'); }
+  function isOverdue(p) { if (!INTERNAL) return false; var m = memo[p.key]; return !!(m && m.next && m.next < todayIso() && statusOf(p) !== '지원 조치 완료'); }
+
+  // ---------- 고정값: 전사 평균(필터와 무관) ----------
+  var C = D.company || null;
+  var teams = Array.from(new Set(people.map(function (p) { return p.team; }))).sort(function (a, b) { return a.localeCompare(b, 'ko'); });
+
+  // ---------- 필터 상태 ----------
+  var F = { depts: new Set(), q: '', grade: '', status: '' };
+  var sortKey = 'grade', sortDir = 1;
+
+  function filtered() {
+    var q = F.q.trim().toLowerCase();
+    return people.filter(function (p) {
+      if (F.depts.size && !F.depts.has(p.team)) return false;
+      if (F.grade && p.grade !== F.grade) return false;
+      if (F.status && statusOf(p) !== F.status) return false;
+      if (q) {
+        var hay = [p.key, p.name || '', p.id || ''].join(' ').toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
+      }
+      return true;
+    });
+  }
+
+  // ---------- 머리말 ----------
+  function header() {
+    var b = $('modeBadge');
+    b.textContent = INTERNAL ? '내부용' : '공유용(가명)';
+    b.className = 'badge-mode ' + (INTERNAL ? 'internal' : 'share');
+    $('meta').textContent = '분석 기준일 ' + D.asOf + ' · 만든 날 ' + D.generatedAt + ' · ' + (hasSrc ? '결과 엑셀 + 원본 인사데이터' : '결과 엑셀만');
+    if (INTERNAL) {
+      $('modeNotice').innerHTML = '<strong>내부용 — HR 담당자만 열람하세요.</strong> ' + (hasSrc ? '이름·사번이 들어 있습니다. 메일·메신저로 보내지 말고, 보고·공유에는 dashboard_share.html을 쓰세요.' : '원본 인사데이터 없이 만들어 이름·사번 대신 익명 번호로 표시합니다.');
+    } else {
+      $('modeNotice').innerHTML = '<strong>공유용 — 이름·사번 대신 가명(P-001…)입니다.</strong> 가명은 만들 때마다 새로 섞이며, 사번과 잇는 표는 없습니다. 5명 미만 팀은 "소규모 팀"으로 표시합니다.';
+      $('modeNotice').className = 'notice';
+    }
+    $('fqLabel').textContent = INTERNAL ? (hasSrc ? '검색(이름·사번)' : '검색(익명 번호)') : '검색(가명)';
+    $('fq').placeholder = INTERNAL ? (hasSrc ? '예: 홍길동 또는 사번' : '예: R001') : '예: P-001';
+    $('fs').innerHTML = '<option value="">전체</option>' + STATUSES.map(function (s) { return '<option>' + s + '</option>'; }).join('');
+    $('deptPanel').innerHTML = teams.map(function (t, i) {
+      return '<label for="dp' + i + '"><input type="checkbox" id="dp' + i + '" value="' + esc(t) + '"> ' + esc(t) + ' <span class="muted">(' + people.filter(function (p) { return p.team === t; }).length + ')</span></label>';
+    }).join('');
+    $('foot').textContent = '외부 라이브러리 없이 이 파일 하나로 동작합니다. 데이터는 이 파일 안에만 있고 어디로도 보내지 않습니다.' + (D.notes && D.notes.length ? ' · ' + D.notes.join(' · ') : '');
+  }
+
+  // ---------- ① 요약 ----------
+  function renderKpis(sel) {
+    var all = people.length;
+    var cnt = function (arr, g) { return arr.filter(function (p) { return p.grade === g; }).length; };
+    var filteredOn = sel.length !== all || F.depts.size || F.q || F.grade || F.status;
+    $('kpiSub').textContent = filteredOn ? '전체 값과 함께 필터로 고른 직원(선택)의 값을 보입니다.' : '필터를 쓰면 선택된 직원 기준 값이 함께 표시됩니다.';
+    var t = '';
+    t += tile('', '분석 기준일', '<span class="val small">' + esc(D.asOf) + '</span>', '');
+    t += tile('', '총인원', all + '<span style="font-size:1rem">명</span>', filteredOn ? '선택 ' + sel.length + '명' : '기준일 재직자');
+    GRADES.forEach(function (g) {
+      var k = g === '상' ? 'high' : g === '중' ? 'mid' : 'low';
+      var n = cnt(people, g);
+      t += tile(k, '위험 등급 ' + g, n + '<span style="font-size:1rem">명</span>', Math.round(n / all * 100) + '%' + (filteredOn ? ' · 선택 ' + cnt(sel, g) + '명' : ''));
+    });
+    var sc = STATUSES.map(function (s) { return s + ' ' + sel.filter(function (p) { return statusOf(p) === s; }).length; }).join(' · ');
+    var stCap = INTERNAL ? (storageOk ? '이 브라우저에 저장된 기록 기준' : '브라우저 저장소를 쓸 수 없어 기록이 저장되지 않습니다') : (D.statusSnapshot ? '공유본을 만든 시점의 상태' : '확인 상태 기록이 포함되지 않아 모두 미확인으로 표시');
+    t += tile('', '확인 상태(' + (filteredOn ? '선택' : '전체') + ')', '<span class="val small" style="font-size:.95rem;font-weight:600">' + sc + '</span>', stCap);
+    $('kpis').innerHTML = t;
+  }
+  function tile(k, lab, val, cap) { return '<div class="tile ' + k + '"><div class="lab">' + lab + '</div><div class="val">' + val + '</div><div class="cap">' + (cap || '&nbsp;') + '</div></div>'; }
+
+  // ---------- ② 목록 ----------
+  var COLS = function () {
+    var c = [{ k: 'who', t: INTERNAL && hasSrc ? '이름 · 사번' : (INTERNAL ? '익명 번호' : '가명'), sort: 'who' }, { k: 'team', t: '팀', sort: 'team' }, { k: 'grade', t: '등급 · 점수', sort: 'grade' }];
+    if (hasSrc) c.push({ k: 'ot', t: '야근(최근 3개월·증가)', sort: 'inc', num: true }, { k: 'rat', t: '평가', sort: 'rat' }, { k: 'raise', t: '인상률', sort: 'raise', num: true });
+    c.push({ k: 'why', t: '판단 근거' }, { k: 'need', t: '확인 필요' }, { k: 'hr', t: 'HR 확인 사항' });
+    if (INTERNAL) c.push({ k: 'owner', t: '담당자' }, { k: 'status', t: '확인 상태', sort: 'status' }, { k: 'next', t: '차기 확인일', sort: 'next' });
+    else c.push({ k: 'status', t: '확인 상태', sort: 'status' });
+    return c;
+  };
+  function sortVal(p, k) {
+    var GO = { 상: 0, 중: 1, 하: 2 };
+    switch (k) {
+      case 'who': return INTERNAL && hasSrc ? (p.name || '') : p.key;
+      case 'team': return p.team;
+      case 'grade': return GO[p.grade] * 100 - p.score;
+      case 'inc': return p.inc == null ? null : -p.inc;
+      case 'rat': return p.drop == null ? null : (p.drop ? 0 : 1);
+      case 'raise': return p.raise;
+      case 'status': return STATUSES.indexOf(statusOf(p));
+      case 'next': return (memo[p.key] && memo[p.key].next) || null;
+    }
+    return 0;
+  }
+  function renderList(sel) {
+    var cols = COLS();
+    $('listHead').innerHTML = '<tr>' + cols.map(function (c) {
+      var lab = c.sort ? '<button type="button" class="sort" data-sort="' + c.sort + '">' + esc(c.t) + (sortKey === c.sort ? (sortDir > 0 ? ' ▲' : ' ▼') : '') + '</button>' : esc(c.t);
+      var aria = c.sort && sortKey === c.sort ? ' aria-sort="' + (sortDir > 0 ? 'ascending' : 'descending') + '"' : '';
+      return '<th scope="col"' + (c.num ? ' class="num"' : '') + aria + '>' + lab + '</th>';
+    }).join('') + '</tr>';
+    var rows = sel.slice().sort(function (a, b) {
+      var va = sortVal(a, sortKey), vb = sortVal(b, sortKey);
+      if (va == null && vb == null) return 0; if (va == null) return 1; if (vb == null) return -1;
+      var c = typeof va === 'number' ? va - vb : String(va).localeCompare(String(vb), 'ko');
+      return c * sortDir || (sortVal(a, 'grade') - sortVal(b, 'grade'));
+    });
+    $('listSub').textContent = rows.length + '명 표시 (전체 ' + people.length + '명). 점수·등급은 결과 엑셀 값이며 필터로 바뀌지 않습니다.' + (hasSrc ? ' 회사 전체 평균은 전체 재직자 기준 고정값입니다.' : '');
+    if (!rows.length) { $('listBody').innerHTML = '<tr><td colspan="' + cols.length + '" class="muted" style="padding:20px;text-align:center">조건에 맞는 직원이 없습니다. 필터를 바꿔 보세요.</td></tr>'; return; }
+    $('listBody').innerHTML = rows.map(function (p) {
+      var m = memo[p.key] || {};
+      var td = cols.map(function (c) {
+        switch (c.k) {
+          case 'who': return '<th scope="row" class="nw">' + (INTERNAL && hasSrc ? esc(p.name) + '<span class="cmp">' + esc(p.id) + '</span>' : esc(p.key)) + '</th>';
+          case 'team': return '<td class="nw">' + esc(p.team) + '</td>';
+          case 'grade': return '<td class="nw"><span class="gb ' + p.grade + '">' + p.grade + '</span> <span class="muted">' + p.score + '점</span></td>';
+          case 'ot': return '<td class="num">' + (p.ot3 == null ? '<span class="need">확인 필요<br>(근태 부족)</span>'
+            : f1(p.ot3) + 'h' + (p.inc == null ? '<span class="cmp need">증가: 확인 필요</span>' : '<span class="cmp' + (p.hits.indexOf('H1') >= 0 ? ' over' : '') + '">' + (p.inc >= 0 ? '+' : '') + f1(p.inc) + 'h' + (p.hits.indexOf('H1') >= 0 ? ' ▲기준 넘음' : '') + '</span>')
+            + '<span class="cmp">전사 ' + f1(C.ot3) + 'h · 증가 ' + (C.inc >= 0 ? '+' : '') + f1(C.inc) + 'h</span>') + '</td>';
+          case 'rat': return '<td style="min-width:120px">' + (p.ratPrev ? '<span class="' + (p.drop ? 'over' : '') + '">' + esc(p.ratPrev) + ' → ' + esc(p.ratLast) + (p.drop ? ' ▼하락' : '') + '</span>'
+            : '<span class="need">' + (p.ratLast ? esc(p.ratLast) + ' (비교할 직전 평가 없음)' : '확인 필요(평가 없음)') + '</span>') + '<span class="cmp">전사 하락 비율 ' + Math.round(C.dropRatio * 100) + '%</span></td>';
+          case 'raise': return '<td class="num">' + (p.raise == null ? '<span class="need">확인 필요<br>(인상 이력 없음)</span>'
+            : '<span class="' + (p.hits.indexOf('H4') >= 0 ? 'over' : '') + '">' + f1(p.raise) + '%' + (p.hits.indexOf('H4') >= 0 ? ' ▼기준 이하' : '') + '</span>') + '<span class="cmp">전사 평균 ' + f1(C.raise) + '%</span></td>';
+          case 'why': return '<td style="min-width:220px">' + esc(p.why) + '</td>';
+          case 'need': return '<td style="min-width:150px">' + (p.need ? '<span class="need">' + esc(p.need) + '</span>' : '<span class="muted">없음</span>') + '</td>';
+          case 'hr': return '<td style="min-width:220px">' + (p.hr ? esc(p.hr) : '<span class="muted">걸린 가설 없음</span>') + '</td>';
+          case 'owner': return '<td><label class="sr" for="o-' + esc(p.key) + '">' + esc(p.key) + ' 담당자</label><input type="text" id="o-' + esc(p.key) + '" data-k="' + esc(p.key) + '" data-f="owner" value="' + esc(m.owner || '') + '" placeholder="역할(예: 인사A)"></td>';
+          case 'status': return '<td>' + (INTERNAL ? '<label class="sr" for="s-' + esc(p.key) + '">' + esc(p.key) + ' 확인 상태</label><select id="s-' + esc(p.key) + '" data-k="' + esc(p.key) + '" data-f="status">' + STATUSES.map(function (s) { return '<option' + (statusOf(p) === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' : esc(statusOf(p))) + '</td>';
+          case 'next': return '<td><label class="sr" for="n-' + esc(p.key) + '">' + esc(p.key) + ' 차기 확인일</label><input type="date" id="n-' + esc(p.key) + '" data-k="' + esc(p.key) + '" data-f="next" value="' + esc(m.next || '') + '">' + (isOverdue(p) ? '<br><span class="overdue">기한 지남</span>' : '') + '</td>';
+        }
+        return '<td></td>';
+      }).join('');
+      return '<tr>' + td + '</tr>';
+    }).join('');
+  }
+
+  // ---------- ③ 히트맵·분포 ----------
+  var METRICS = [
+    { k: 'ot3', t: '야근 3개월 평균', unit: 'h', worse: 1, get: function (g) { return avg(g.filter(function (p) { return p.ot3 != null; }).map(function (p) { return p.ot3; })); }, comp: function () { return C.ot3; } },
+    { k: 'inc', t: '야근 증가 평균', unit: 'h', worse: 1, sign: true, get: function (g) { return avg(g.filter(function (p) { return p.inc != null; }).map(function (p) { return p.inc; })); }, comp: function () { return C.inc; } },
+    { k: 'drop', t: '평가 하락 비율', unit: '%', worse: 1, pct: true, get: function (g) { var h = g.filter(function (p) { return p.drop != null; }); return h.length ? h.filter(function (p) { return p.drop; }).length / h.length : null; }, comp: function () { return C.dropRatio; } },
+    { k: 'raise', t: '평균 인상률', unit: '%', worse: -1, get: function (g) { return avg(g.filter(function (p) { return p.raise != null; }).map(function (p) { return p.raise; })); }, comp: function () { return C.raise; } },
+  ];
+  // 색 눈금: 전체 직원 기준 부서별 편차의 최댓값(고정)
+  var SCALE = {};
+  if (hasSrc) METRICS.forEach(function (m) {
+    var mx = 0; teams.forEach(function (t) { var v = m.get(people.filter(function (p) { return p.team === t; })); if (v != null) mx = Math.max(mx, Math.abs(v - m.comp())); });
+    SCALE[m.k] = mx || 1;
+  });
+  function mix(a, b, t) { var pa = [1, 3, 5].map(function (i) { return parseInt(a.substr(i, 2), 16); }), pb = [1, 3, 5].map(function (i) { return parseInt(b.substr(i, 2), 16); }); return 'rgb(' + pa.map(function (x, i) { return Math.round(x + (pb[i] - x) * t); }).join(',') + ')'; }
+  function fmtM(m, v) { if (v == null) return '–'; return m.pct ? Math.round(v * 100) + '%' : ((m.sign && v >= 0 ? '+' : '') + f1(v) + m.unit); }
+  function renderHeat(sel) {
+    if (!hasSrc) { $('heatSub').textContent = ''; $('heat').innerHTML = '<div class="reason">원본 인사데이터가 없어 부서별 지표(야근·평가·인상률)를 계산할 수 없습니다. 같은 달 원본을 함께 넣어 다시 만들면 표시됩니다.</div>'; return; }
+    $('heatSub').innerHTML = '선택된 직원의 부서별 평균. 색은 <b>회사 전체 평균(고정)</b>보다 나쁜 쪽이 붉게, 좋은 쪽이 푸르게(인상률은 낮을수록 붉게). 칸에 마우스를 올리면 자세히 보입니다.';
+    var ts = teams.filter(function (t) { return sel.some(function (p) { return p.team === t; }); });
+    if (!ts.length) { $('heat').innerHTML = '<div class="reason">선택된 직원이 없습니다.</div>'; return; }
+    var h = '<div class="twrap" style="max-height:none"><table class="heat"><caption class="sr">부서별 HR 지표, 회사 전체 평균 대비</caption><thead><tr><th scope="col">부서 (선택 인원)</th>' + METRICS.map(function (m) { return '<th scope="col" class="num">' + m.t + '</th>'; }).join('') + '</tr></thead><tbody>';
+    ts.forEach(function (t) {
+      var g = sel.filter(function (p) { return p.team === t; });
+      h += '<tr><th scope="row">' + esc(t) + ' <span class="muted">(' + g.length + ')</span></th>' + METRICS.map(function (m) {
+        var v = m.get(g), c = m.comp();
+        if (v == null) return '<td class="cell" style="background:var(--div-mid)">–<small>자료 없음</small></td>';
+        var d = (v - c) / SCALE[m.k] * m.worse; var tt = Math.min(1, Math.abs(d)) * 0.9;
+        var bg = mix('#383838', d > 0 ? '#b23a36' : '#1b64be', tt);
+        var arrow = Math.abs(v - c) < 1e-9 ? '＝' : (v > c ? '▲' : '▼');
+        var tip = esc(t) + ' · ' + m.t + ': ' + fmtM(m, v) + ' (전사 ' + fmtM(m, c) + ', ' + g.length + '명 중 값 있는 사람 기준)';
+        return '<td class="cell" style="background:' + bg + '" data-tip="' + tip + '">' + fmtM(m, v) + '<small>' + arrow + ' 전사 ' + fmtM(m, c) + '</small></td>';
+      }).join('') + '</tr>';
+    });
+    h += '</tbody></table></div><div class="legend"><span><i style="background:#b23a36"></i>전사 평균보다 나쁨</span><span><i style="background:#383838"></i>전사 평균과 비슷</span><span><i style="background:#1b64be"></i>전사 평균보다 좋음</span><span>▲▼ = 전사 평균보다 높음/낮음</span></div>';
+    $('heat').innerHTML = h;
+  }
+  function renderDist(sel) {
+    var ts = teams.map(function (t) {
+      var g = sel.filter(function (p) { return p.team === t; });
+      return { t: t, n: g.length, 상: g.filter(function (p) { return p.grade === '상'; }).length, 중: g.filter(function (p) { return p.grade === '중'; }).length, 하: g.filter(function (p) { return p.grade === '하'; }).length };
+    }).filter(function (x) { return x.n; }).sort(function (a, b) { return b.상 / b.n - a.상 / a.n || b.n - a.n; });
+    if (!ts.length) { $('dist').innerHTML = '<div class="reason">선택된 직원이 없습니다.</div>'; return; }
+    $('dist').innerHTML = ts.map(function (x) {
+      var seg = GRADES.filter(function (g) { return x[g]; }).map(function (g) {
+        var cls = g === '상' ? 'high' : g === '중' ? 'mid' : 'low';
+        return '<span style="flex:' + x[g] + ';background:var(--g-' + cls + ')" data-tip="' + esc(x.t) + ' · ' + g + ' ' + x[g] + '명 (' + Math.round(x[g] / x.n * 100) + '%)"></span>';
+      }).join('');
+      return '<div class="drow"><span>' + esc(x.t) + '</span><div class="dbar" role="img" aria-label="' + esc(x.t) + ': 상 ' + x.상 + '명, 중 ' + x.중 + '명, 하 ' + x.하 + '명">' + seg + '</div><span class="muted">상 ' + x.상 + ' · 중 ' + x.중 + ' · 하 ' + x.하 + ' (상 ' + Math.round(x.상 / x.n * 100) + '%)</span></div>';
+    }).join('');
+  }
+
+  // ---------- ④ 월간 추이(작은 차트 여러 개) ----------
+  function renderTrend(sel) {
+    if (!hasSrc) { $('trendSub').textContent = ''; $('trend').innerHTML = '<div class="reason">원본 근태(v_attendance_monthly)가 없어 월별 추이를 그릴 수 없습니다. 같은 달 원본을 함께 넣어 다시 만들면 표시됩니다.</div>'; return; }
+    var M = D.months12 || [];
+    var have = M.filter(function (m, i) { return C.monthly[i] != null; }).length;
+    $('trendSub').innerHTML = M[0] + ' ~ ' + M[M.length - 1] + ' (기준일이 속한 달까지 ' + M.length + '개월' + (have < M.length ? ', 자료가 있는 달 ' + have + '개월' : '') + '). 부서 선은 <b>선택된 직원</b>의 1인당 평균, 점선은 전체 재직자 1인당 평균(고정). 모든 차트의 세로 눈금은 같습니다.'
+      + '<span class="legend" style="display:flex"><span><span class="lg-line"></span>부서(선택된 직원)</span><span><span class="lg-line ref"></span>회사 전체 평균</span></span>';
+    var series = teams.map(function (t) {
+      var g = sel.filter(function (p) { return p.team === t; });
+      return { t: t, n: g.length, v: M.map(function (m, i) { return avg(g.map(function (p) { return p.monthly[i]; }).filter(function (x) { return x != null; })); }) };
+    });
+    var all = [].concat.apply(C.monthly.filter(function (x) { return x != null; }), series.map(function (s) { return s.v.filter(function (x) { return x != null; }); }));
+    var ymax = Math.max(1, Math.ceil(Math.max.apply(null, all.concat([0])) / 5) * 5);
+    var W = 240, H = 120, L = 26, Rr = 8, T = 8, B = 18;
+    var x = function (i) { return L + (W - L - Rr) * (M.length === 1 ? 0.5 : i / (M.length - 1)); };
+    var y = function (v) { return T + (H - T - B) * (1 - v / ymax); };
+    function path(v) { var d = '', pen = false; v.forEach(function (val, i) { if (val == null) { pen = false; return; } d += (pen ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(val).toFixed(1) + ' '; pen = true; }); return d; }
+    var html = '<div class="multiples">';
+    series.forEach(function (s) {
+      var dim = !s.n;
+      var last = -1; s.v.forEach(function (v, i) { if (v != null) last = i; });
+      var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(s.t) + ' 월별 1인당 연장근로 ' + (dim ? '(선택된 직원 없음)' : s.v.map(function (v, i) { return M[i] + ' ' + (v == null ? '자료 없음' : f1(v) + '시간'); }).join(', ')) + '">';
+      [0, ymax / 2, ymax].forEach(function (g) { svg += '<line x1="' + L + '" x2="' + (W - Rr) + '" y1="' + y(g) + '" y2="' + y(g) + '" stroke="' + (g === 0 ? '#474747' : '#303030') + '" stroke-width="1"/><text x="' + (L - 4) + '" y="' + (y(g) + 3) + '" fill="#a8abb2" font-size="9" text-anchor="end">' + g + '</text>'; });
+      svg += '<text x="' + x(0) + '" y="' + (H - 4) + '" fill="#a8abb2" font-size="9" text-anchor="start">' + M[0].slice(2) + '</text><text x="' + x(M.length - 1) + '" y="' + (H - 4) + '" fill="#a8abb2" font-size="9" text-anchor="end">' + M[M.length - 1].slice(2) + '</text>';
+      svg += '<path d="' + path(C.monthly) + '" fill="none" stroke="#9c9c9c" stroke-width="1.5" stroke-dasharray="4 3"/>';
+      if (!dim) {
+        svg += '<path d="' + path(s.v) + '" fill="none" stroke="#338ced" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+        if (last >= 0) svg += '<circle cx="' + x(last) + '" cy="' + y(s.v[last]) + '" r="4" fill="#338ced" stroke="#26272b" stroke-width="2"/>';
+      }
+      M.forEach(function (m, i) {
+        var tip = esc(s.t) + ' · ' + m + ': ' + (dim || s.v[i] == null ? '자료 없음' : f1(s.v[i]) + '시간') + ' / 전사 ' + (C.monthly[i] == null ? '자료 없음' : f1(C.monthly[i]) + '시간');
+        var w = (W - L - Rr) / Math.max(1, M.length - 1);
+        svg += '<rect x="' + (x(i) - w / 2) + '" y="' + T + '" width="' + w + '" height="' + (H - T - B) + '" fill="transparent" data-tip="' + tip + '" data-cx="' + x(i) + '"/>';
+      });
+      svg += '<line class="xh" x1="0" x2="0" y1="' + T + '" y2="' + (H - B) + '" stroke="#a8abb2" stroke-width="1" visibility="hidden"/></svg>';
+      html += '<div class="mini' + (dim ? ' dim' : '') + '"><h3>' + esc(s.t) + '<span>' + (dim ? '선택된 직원 없음' : '최근 ' + (last >= 0 ? f1(s.v[last]) + 'h' : '–') + ' · ' + s.n + '명') + '</span></h3>' + svg + '</div>';
+    });
+    html += '</div>';
+    html += '<details class="more" style="margin-top:10px"><summary>같은 값을 표로 보기</summary><div class="twrap"><table><caption class="sr">부서별 월별 1인당 연장근로(시간)</caption><thead><tr><th scope="col">부서</th>' + M.map(function (m) { return '<th scope="col" class="num">' + m.slice(2) + '</th>'; }).join('') + '</tr></thead><tbody>'
+      + '<tr><th scope="row">회사 전체</th>' + C.monthly.map(function (v) { return '<td class="num">' + (v == null ? '–' : f1(v)) + '</td>'; }).join('') + '</tr>'
+      + series.filter(function (s) { return s.n; }).map(function (s) { return '<tr><th scope="row">' + esc(s.t) + '</th>' + s.v.map(function (v) { return '<td class="num">' + (v == null ? '–' : f1(v)) + '</td>'; }).join('') + '</tr>'; }).join('')
+      + '</tbody></table></div></details>';
+    $('trend').innerHTML = html;
+  }
+
+  // ---------- ⑤ 상세 ----------
+  function renderDetail() {
+    var h = '';
+    if (!hasSrc) h += '<p class="reason">원본 인사데이터 없이 만들어, 아래는 결과 엑셀 \'기준\' 시트 내용만 보입니다.</p>';
+    if (D.srcInfo) h += '<p class="sub">대시보드를 만들 때 원본에서도 기준일 이후 자료를 뺐습니다: 근태 ' + D.srcInfo.removed.v_attendance_monthly + '행, 평가 ' + D.srcInfo.removed.hr_performance_reviews + '행, 급여 ' + D.srcInfo.removed.hr_compensation_history + '행 (근태 가장 늦은 달 ' + esc(D.srcInfo.latestMonth) + '). 결과 엑셀과 ' + D.srcInfo.reconciled + '명 모두 대조했습니다.</p>';
+    h += '<div class="twrap" style="max-height:none"><table class="kv"><caption class="sr">결과 엑셀 기준 시트</caption><tbody>' + (D.criteria || []).map(function (c) {
+      return '<tr><th scope="row">' + esc(c.k) + '</th><td>' + esc(c.v) + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+    $('detail').innerHTML = h;
+  }
+
+  // ---------- 확인 기록 내보내기·불러오기 ----------
+  function renderMemoActions() {
+    if (!INTERNAL) { $('memoActions').innerHTML = '<span class="muted">공유본에는 확인 기록 입력·내보내기가 없습니다' + (D.statusSnapshot ? '(확인 상태는 만든 시점 값, 읽기 전용).' : '.') + '</span>'; return; }
+    $('memoActions').innerHTML = '<button type="button" class="primary" id="exp">확인 기록 JSON 내보내기</button><button type="button" id="imp">확인 기록 JSON 불러오기</button>'
+      + '<span class="muted" style="font-size:.82rem">기록은 이 브라우저에만 저장됩니다. 브라우저 저장소를 지우면 사라지니 정기적으로 내보내세요. 담당자 칸에는 이름 대신 역할을 적으세요.</span>';
+    $('exp').onclick = function () {
+      var recs = Object.keys(memo).filter(function (k) { var m = memo[k]; return m && (m.owner || m.next || (m.status && m.status !== '미확인')); }).map(function (k) { return { key: k, owner: memo[k].owner || '', status: memo[k].status || '미확인', next: memo[k].next || '' }; });
+      var blob = new Blob([JSON.stringify({ type: 'make-dashboard-records', asOf: D.asOf, exportedAt: new Date().toISOString(), records: recs }, null, 2)], { type: 'application/json' });
+      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '확인기록_' + ym + '.json'; document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+      say(recs.length + '건을 내보냈습니다.');
+    };
+    $('imp').onclick = function () { $('importFile').value = ''; $('importFile').click(); };
+  }
+  $('importFile').addEventListener('change', function (ev) {
+    var f = ev.target.files && ev.target.files[0]; if (!f) return;
+    var rd = new FileReader();
+    rd.onload = function () {
+      var j; try { j = JSON.parse(rd.result); } catch (e) { alert('JSON 파일을 읽지 못했습니다.'); return; }
+      if (!j || j.type !== 'make-dashboard-records' || !Array.isArray(j.records)) { alert('make_dashboard 확인 기록 파일이 아닙니다.'); return; }
+      if (j.asOf !== D.asOf) { alert('기준일이 다른 기록입니다(파일 ' + j.asOf + ' / 대시보드 ' + D.asOf + '). 불러오지 않았습니다.'); return; }
+      var known = new Set(people.map(function (p) { return p.key; }));
+      var recs = j.records.filter(function (r) { return known.has(String(r.key)); });
+      var overlap = recs.filter(function (r) { var m = memo[r.key]; return m && (m.owner || m.next || (m.status && m.status !== '미확인')); }).length;
+      if (overlap && !confirm('이미 기록이 있는 ' + overlap + '명이 겹칩니다. 불러온 값으로 덮어쓸까요?')) return;
+      recs.forEach(function (r) { memo[r.key] = { owner: r.owner || '', status: STATUSES.indexOf(r.status) >= 0 ? r.status : '미확인', next: r.next || '' }; });
+      saveMemo(); renderAll();
+      say(recs.length + '건을 불러왔습니다' + (j.records.length - recs.length ? '(대시보드에 없는 ' + (j.records.length - recs.length) + '건은 건너뜀)' : '') + '.');
+    };
+    rd.readAsText(f, 'utf-8');
+  });
+  function say(msg) { $('fsum').textContent = msg; setTimeout(updateFsum, 3500); }
+
+  // ---------- 필터 요약 ----------
+  function updateFsum(selLen) {
+    if (selLen == null) selLen = filtered().length;
+    var parts = [];
+    if (F.depts.size) parts.push('부서 ' + F.depts.size + '개');
+    if (F.q) parts.push('검색 "' + F.q + '"');
+    if (F.grade) parts.push('등급 ' + F.grade);
+    if (F.status) parts.push(F.status);
+    $('fsum').textContent = (parts.length ? parts.join(' · ') + ' → ' : '필터 없음 · ') + selLen + '명 / 전체 ' + people.length + '명';
+    $('deptSummary').textContent = F.depts.size ? (F.depts.size <= 2 ? Array.from(F.depts).join(', ') : F.depts.size + '개 부서') : '전체';
+  }
+
+  function renderAll() {
+    var sel = filtered();
+    renderKpis(sel); renderList(sel);
+    if (hasSrc) renderHeat(sel); else renderHeat([]);
+    renderDist(sel);
+    renderTrend(sel);
+    updateFsum(sel.length);
+  }
+
+  // ---------- 이벤트 ----------
+  $('deptPanel').addEventListener('change', function (e) { if (e.target.type === 'checkbox') { if (e.target.checked) F.depts.add(e.target.value); else F.depts.delete(e.target.value); renderAll(); } });
+  $('fq').addEventListener('input', function () { F.q = this.value; renderAll(); });
+  $('fg').addEventListener('change', function () { F.grade = this.value; renderAll(); });
+  $('fs').addEventListener('change', function () { F.status = this.value; renderAll(); });
+  $('freset').addEventListener('click', function () {
+    F = { depts: new Set(), q: '', grade: '', status: '' }; $('fq').value = ''; $('fg').value = ''; $('fs').value = '';
+    Array.prototype.forEach.call($('deptPanel').querySelectorAll('input'), function (i) { i.checked = false; }); renderAll();
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('deptDD').open) { $('deptDD').open = false; $('deptSummary').focus(); } });
+  document.addEventListener('click', function (e) { if ($('deptDD').open && !$('deptDD').contains(e.target)) $('deptDD').open = false; });
+  $('listHead').addEventListener('click', function (e) {
+    var b = e.target.closest('button.sort'); if (!b) return;
+    var k = b.getAttribute('data-sort'); if (sortKey === k) sortDir *= -1; else { sortKey = k; sortDir = 1; }
+    renderList(filtered()); var nb = $('listHead').querySelector('[data-sort="' + k + '"]'); if (nb) nb.focus();
+  });
+  $('listBody').addEventListener('change', function (e) {
+    var el = e.target, k = el.getAttribute('data-k'), f = el.getAttribute('data-f'); if (!k || !f || !INTERNAL) return;
+    memo[k] = memo[k] || { owner: '', status: '미확인', next: '' };
+    memo[k][f] = el.value; saveMemo();
+    if (f === 'status' || f === 'next') { var id = el.id; renderAll(); var again = document.getElementById(id); if (again) again.focus(); }
+    else renderKpis(filtered());
+  });
+  // 툴팁(히트맵 칸, 분포 막대, 추이 차트)
+  var tip = $('tip');
+  document.addEventListener('mousemove', function (e) {
+    var t = e.target.closest && e.target.closest('[data-tip]');
+    document.querySelectorAll('svg .xh').forEach(function (l) { l.setAttribute('visibility', 'hidden'); });
+    if (!t) { tip.style.display = 'none'; return; }
+    tip.textContent = t.getAttribute('data-tip'); tip.style.display = 'block';
+    var x = e.clientX + 14, y = e.clientY + 14; if (x + 270 > innerWidth) x = e.clientX - 274; tip.style.left = x + 'px'; tip.style.top = y + 'px';
+    var cx = t.getAttribute('data-cx'); if (cx) { var l = t.ownerSVGElement && t.ownerSVGElement.querySelector('.xh'); if (l) { l.setAttribute('x1', cx); l.setAttribute('x2', cx); l.setAttribute('visibility', 'visible'); } }
+  });
+
+  header(); renderMemoActions(); renderDetail(); renderAll();
+})();
+</script>
+</body>
+</html>
